@@ -1,0 +1,9 @@
+.window-preview-header {
+    padding: 2px 4px;
+    spacing: 6px;
+}
+
+.window-preview-title {
+    font-size: 9pt;
+    font-weight: regular;
+}
