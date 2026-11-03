@@ -39,7 +39,6 @@ class AppContextMenu extends PopupMenu.PopupMenu {
         this.app = app;
 
         this._signals = new SignalManager.SignalManager();
-
         this._buildMenu();
     }
 
@@ -123,15 +122,8 @@ class AppContextMenu extends PopupMenu.PopupMenu {
             this._signals.connect(minItem, 'activate', () => { this.metaWindow.minimize(); });
             this.addMenuItem(minItem);
         }
-        let maxLabel = "";
-        let maxIcon = "";
-        if (isMinimized || isMaximized) {
-            maxLabel = "Restore";
-            maxIcon = "window-restore-symbolic";
-        } else {
-            maxLabel = "Maximize";
-            maxIcon = "window-maximize-symbolic";
-        }
+        let maxLabel = isMinimized || isMaximized ? "Restore" : "Maximize";
+        let maxIcon = isMinimized || isMaximized ? "window-restore-symbolic" : "window-maximize-symbolic";
 
         let maxItem = new PopupMenu.PopupIconMenuItem(maxLabel, maxIcon, St.IconType.SYMBOLIC);
         this._signals.connect(maxItem, 'activate', () => {
@@ -172,12 +164,18 @@ class WindowPreviewItem {
         this.applet = applet;
         this.metaWindow = metaWindow;
         this.app = app;
+        this._wasMinimized = false;
 
-        this.actor = new St.BoxLayout({
+        this._mainBox = new St.BoxLayout({
+            style_class: 'window-preview-content',
+            vertical: true
+        });
+
+        this.actor = new St.Button({
             style_class: 'window-preview-item',
-            vertical: true,
             reactive: true,
-            can_focus: true
+            can_focus: true,
+            child: this._mainBox
         });
 
         this._buildPreview();
@@ -192,8 +190,7 @@ class WindowPreviewItem {
             style_class: 'window-preview-header',
             vertical: false,
             width: TARGET_WIDTH,
-            y_align: St.Align.MIDDLE,
-            reactive: true
+            y_align: St.Align.MIDDLE
         });
 
         if (this.app) {
@@ -218,6 +215,7 @@ class WindowPreviewItem {
             style_class: 'window-preview-close-button',
             reactive: true,
             can_focus: true,
+            style: 'padding: 2px; border-radius: 50%; background-color: transparent;',
             child: new St.Icon({
                 icon_name: 'window-close-symbolic',
                 icon_size: 12,
@@ -226,35 +224,35 @@ class WindowPreviewItem {
         });
 
         closeBtn.connect('enter-event', () => {
-            closeBtn.add_style_pseudo_class('hover');
-            return Clutter.EVENT_PROPAGATE;
+            closeBtn.set_style('padding: 2px; border-radius: 50%; background-color: #e53935; color: #ffffff;');
+            return Clutter.EVENT_STOP;
         });
 
         closeBtn.connect('leave-event', () => {
-            closeBtn.remove_style_pseudo_class('hover');
-            return Clutter.EVENT_PROPAGATE;
+            closeBtn.set_style('padding: 2px; border-radius: 50%; background-color: transparent;');
+            return Clutter.EVENT_STOP;
         });
 
         closeBtn.connect('button-press-event', (actor, event) => {
             if (event.get_button() === 1) {
+                this._wasMinimized = false;
                 this.applet.resetWindowOpacity();
                 this.metaWindow.delete(global.get_current_time());
                 this.applet.closeActivePreview();
                 return Clutter.EVENT_STOP;
             }
-            return Clutter.EVENT_PROPAGATE;
+            return Clutter.EVENT_STOP;
         });
 
         headerBox.add_actor(closeBtn);
-        this.actor.add_actor(headerBox);
+        this._mainBox.add_actor(headerBox);
 
         let previewContainer = new St.Bin({
             style_class: 'window-preview-thumbnail-container',
             width: TARGET_WIDTH,
             height: TARGET_HEIGHT,
             x_align: St.Align.MIDDLE,
-            y_align: St.Align.MIDDLE,
-            reactive: true
+            y_align: St.Align.MIDDLE
         });
 
         let rect = this.metaWindow.get_buffer_rect();
@@ -287,28 +285,58 @@ class WindowPreviewItem {
             previewContainer.set_child(icon);
         }
 
-        this.actor.add_actor(previewContainer);
+        this._mainBox.add_actor(previewContainer);
+
+        let normalStyle = 'padding: 4px; border-radius: 6px; border: 1px solid transparent; margin: 2px;';
+        let activeStyle = 'padding: 4px; border-radius: 6px; border: 1px solid transparent; background-color: rgba(255, 255, 255, 0.12); margin: 2px;';
+
+        if (this.metaWindow.appears_focused) {
+            this.actor.set_style(activeStyle);
+        } else {
+            this.actor.set_style(normalStyle);
+        }
 
         this.actor.connect('enter-event', (actor, event) => {
             let related = event.get_related();
-            if (isActorOrChild(this.actor, related)) return Clutter.EVENT_PROPAGATE;
+            if (isActorOrChild(this.actor, related)) return Clutter.EVENT_STOP;
 
             this.actor.add_style_pseudo_class('hover');
+            this.actor.set_style(activeStyle);
+
+            if (this.metaWindow.minimized) {
+                this._wasMinimized = true;
+                this.metaWindow.unminimize();
+            } else {
+                this._wasMinimized = false;
+            }
+
             this.applet.dimOtherWindows(this.metaWindow);
-            return Clutter.EVENT_PROPAGATE;
+            return Clutter.EVENT_STOP;
         });
 
         this.actor.connect('leave-event', (actor, event) => {
             let related = event.get_related();
-            if (isActorOrChild(this.actor, related)) return Clutter.EVENT_PROPAGATE;
+            if (isActorOrChild(this.actor, related)) return Clutter.EVENT_STOP;
 
             this.actor.remove_style_pseudo_class('hover');
+            if (!this.metaWindow.appears_focused) {
+                this.actor.set_style(normalStyle);
+            }
             this.applet.resetWindowOpacity();
-            return Clutter.EVENT_PROPAGATE;
+
+            if (this._wasMinimized) {
+                this.metaWindow.minimize();
+                this._wasMinimized = false;
+            }
+
+            return Clutter.EVENT_STOP;
         });
+
+        this.actor.connect('motion-event', () => Clutter.EVENT_STOP);
 
         this.actor.connect('button-press-event', (actor, event) => {
             if (event.get_button() === 1) {
+                this._wasMinimized = false;
                 this.applet.resetWindowOpacity();
                 this.applet.closeActivePreview();
                 if (this.metaWindow.minimized) {
@@ -321,6 +349,13 @@ class WindowPreviewItem {
         });
 
         this.actor.connect('button-release-event', () => Clutter.EVENT_STOP);
+    }
+
+    destroy() {
+        if (this._wasMinimized) {
+            this.metaWindow.minimize();
+            this._wasMinimized = false;
+        }
     }
 }
 
@@ -341,8 +376,39 @@ class WindowPreviewMenu extends PopupMenu.PopupMenu {
             this._boxPointer.actor.set_reactive(true);
         }
 
+        this.actor.set_style('margin: 0px; padding: 0px;');
+        this._setupPositionCorrection();
         this._buildContent();
         this._connectMenuEvents();
+    }
+
+    _setupPositionCorrection() {
+        if (!this._boxPointer || !this._boxPointer._setPosition) return;
+
+        this._boxPointer._arrowHeight = 0;
+
+        let origSetPosition = this._boxPointer._setPosition.bind(this._boxPointer);
+        this._boxPointer._setPosition = () => {
+            origSetPosition();
+
+            let side = this.launcher.applet.orientation;
+            let gapCorrection = 14;
+
+            switch (side) {
+                case St.Side.BOTTOM:
+                    this.actor.y += gapCorrection;
+                    break;
+                case St.Side.TOP:
+                    this.actor.y -= gapCorrection;
+                    break;
+                case St.Side.LEFT:
+                    this.actor.x -= gapCorrection;
+                    break;
+                case St.Side.RIGHT:
+                    this.actor.x += gapCorrection;
+                    break;
+            }
+        };
     }
 
     _connectMenuEvents() {
@@ -355,13 +421,16 @@ class WindowPreviewMenu extends PopupMenu.PopupMenu {
             this.launcher._startCloseTimeout();
             return Clutter.EVENT_PROPAGATE;
         });
+
+        this._signals.connect(this.actor, 'enter-event', () => Clutter.EVENT_STOP);
+        this._signals.connect(this.actor, 'motion-event', () => Clutter.EVENT_STOP);
+
+        this._signals.connect(this.actor, 'button-press-event', () => Clutter.EVENT_STOP);
+        this._signals.connect(this.actor, 'button-release-event', () => Clutter.EVENT_STOP);
     }
 
     hasMouseFocus() {
-        let overBox = this._contentBox ? isPointerOverActor(this._contentBox) : false;
-        let overPointer = (this._boxPointer && this._boxPointer.actor) ? isPointerOverActor(this._boxPointer.actor) : false;
-
-        return overBox || overPointer;
+        return this._contentBox ? isPointerOverActor(this._contentBox) : false;
     }
 
     _buildContent() {
@@ -370,6 +439,12 @@ class WindowPreviewMenu extends PopupMenu.PopupMenu {
             vertical: false,
             reactive: true
         });
+
+        this._signals.connect(this.actor, 'enter-event', () => Clutter.EVENT_STOP);
+        this._signals.connect(this.actor, 'motion-event', () => Clutter.EVENT_STOP);
+
+        this._signals.connect(this._contentBox, 'button-press-event', () => Clutter.EVENT_STOP);
+        this._signals.connect(this._contentBox, 'button-release-event', () => Clutter.EVENT_STOP);
 
         for (let i = 0; i < this.windows.length; i++) {
             let item = new WindowPreviewItem(this.applet, this.windows[i], this.launcher.app);
@@ -397,17 +472,10 @@ class AppButton {
         let windows = this.app.get_windows();
         let styleClass = 'window-list-item-box';
 
-        if (windows.length > 0) {
-            styleClass += ' window-list-item-open';
-        }
-        if (windows.length > 1) {
-            styleClass += ' window-list-item-multi';
-        }
+        if (windows.length > 0) styleClass += ' window-list-item-open';
+        if (windows.length > 1) styleClass += ' window-list-item-multi';
 
-        let iconBox = new Clutter.Actor({
-            width: 24,
-            height: 24
-        });
+        let iconBox = new Clutter.Actor({ width: 24, height: 24 });
 
         this._icon = this.app.create_icon_texture(24);
         this._icon.set_position(1, 0);
@@ -415,10 +483,10 @@ class AppButton {
 
         this._badge = new St.Label({
             text: windows.length.toString(),
-                                   style_class: 'window-list-item-badge',
-                                   style: 'background-color: #35a2ff; color: #ffffff; border-radius: 9px; padding: 1px 4px; font-size: 9px; font-weight: bold;',
-                                   x_align: St.Align.MIDDLE,
-                                   y_align: St.Align.MIDDLE
+            style_class: 'window-list-item-badge',
+            style: 'background-color: #35a2ff; color: #ffffff; border-radius: 9px; padding: 1px 4px; font-size: 9px; font-weight: bold;',
+            x_align: St.Align.MIDDLE,
+            y_align: St.Align.MIDDLE
         });
 
         this._badge.set_position(14, 0);
@@ -511,10 +579,6 @@ class AppButton {
                 return Clutter.EVENT_PROPAGATE;
             }
 
-            if (this.applet._activePreviewMenu && this.applet._activePreviewMenu.hasMouseFocus()) {
-                return Clutter.EVENT_PROPAGATE;
-            }
-
             this._removeHoverTimeout();
             this._startCloseTimeout();
 
@@ -534,9 +598,14 @@ class AppButton {
 
         let menu = new WindowPreviewMenu(this, this.actor, windows);
         this.applet._activePreviewMenu = menu;
+        Main.layoutManager.addChrome(menu.actor, {
+            affectsInputRegion: true,
+            affectsStruts: false
+        });
 
-        Main.uiGroup.add_actor(menu.actor);
+        menu.actor.raise_top();
         menu.open(animate);
+        this._startCloseTimeout();
     }
 
     _closePreviewMenu() {
@@ -545,10 +614,14 @@ class AppButton {
 
     _startCloseTimeout() {
         this._removeCloseTimeout();
-        this._closeTimeoutId = Mainloop.timeout_add(200, () => {
-            if (this.isMouseOver() || (this.applet._activePreviewMenu && this.applet._activePreviewMenu.hasMouseFocus())) {
+        this._closeTimeoutId = Mainloop.timeout_add(150, () => {
+            let menu = this.applet._activePreviewMenu;
+            if (!menu || this.applet._activePreviewButton !== this) {
                 this._closeTimeoutId = 0;
                 return false;
+            }
+            if (this.isMouseOver() || menu.hasMouseFocus()) {
+                return true;
             }
 
             this._closeTimeoutId = 0;
@@ -648,6 +721,7 @@ class MyApplet extends Applet.Applet {
         this._refreshTimeoutId = 0;
 
         this._registerSystemSignals();
+        this._updatePanelEditMode();
         this.refreshAppList();
     }
 
@@ -664,7 +738,7 @@ class MyApplet extends Applet.Applet {
             }
 
             if (metaWin === targetMetaWindow) {
-                wa.opacity = 255;
+                wa.opacity = 200;
             } else {
                 wa.opacity = 60;
             }
@@ -689,8 +763,14 @@ class MyApplet extends Applet.Applet {
             let menu = this._activePreviewMenu;
             this._activePreviewMenu = null;
             Mainloop.idle_add(() => {
-                if (menu && menu.actor && menu.actor.get_parent()) {
-                    menu.actor.get_parent().remove_actor(menu.actor);
+                if (menu && menu.actor) {
+                    try {
+                        Main.layoutManager.removeChrome(menu.actor);
+                    } catch(e) {
+                        if (menu.actor.get_parent()) {
+                            menu.actor.get_parent().remove_actor(menu.actor);
+                        }
+                    }
                 }
                 if (menu) {
                     menu.destroy();
@@ -721,9 +801,13 @@ class MyApplet extends Applet.Applet {
     }
 
     _updatePanelEditMode() {
-        if (!global.settings.get_boolean('panel-edit-mode')) {
+        let editMode = global.settings.get_boolean('panel-edit-mode');
+        if (!editMode) {
             this.actor.remove_style_pseudo_class('hover');
             this.actor.remove_style_pseudo_class('active');
+            this.actor.set_style('background-color: transparent; background-image: none; border: none; padding: 0px;');
+        } else {
+            this.actor.set_style(null);
         }
     }
 
