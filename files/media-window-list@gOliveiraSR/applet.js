@@ -9,8 +9,86 @@ const Clutter = imports.gi.Clutter;
 const ModalDialog = imports.ui.modalDialog;
 const SignalManager = imports.misc.signalManager;
 const Mainloop = imports.mainloop;
+const Gio = imports.gi.Gio;
+const GLib = imports.gi.GLib;
 
 const UUID = "media-window-list@gOliveiraSR";
+
+const BROWSER_KEYS =['chrome', 'chromium', 'brave', 'vivaldi', 'edge', 'opera', 'firefox', 'floorp', 'librewolf', 'zen', 'waterfox'];
+
+function mprisGet(busName, iface, prop) {
+    try {
+        let r = Gio.DBus.session.call_sync(
+            busName, '/org/mpris/MediaPlayer2',
+            'org.freedesktop.DBus.Properties', 'Get',
+            new GLib.Variant('(ss)', [iface, prop]), null, Gio.DBusCallFlags.NONE, 500, null);
+        return r.recursiveUnpack()[0];
+    } catch (e) {
+        return null;
+    }
+}
+
+function getMprisTitle(busName) {
+    let meta = mprisGet(busName, 'org.mpris.MediaPlayer2.Player', 'Metadata');
+    let t = meta && meta['xesam:title'];
+    return t ? String(t).toLowerCase().trim() : '';
+}
+
+function titleMatchesWindow(mediaTitle, winTitle) {
+    if (!mediaTitle || !winTitle) return false;
+    if (winTitle.includes(mediaTitle)) return true;
+    let head = mediaTitle.substring(0, 20);
+    return head.length >= 8 && winTitle.includes(head);
+}
+
+function getMprisBusNameForWindow(metaWindow, app) {
+    try {
+        let winPid = metaWindow.get_pid();
+        let wmClass = (metaWindow.get_wm_class() || '').toLowerCase();
+        let winTitle = (metaWindow.get_title() || '').toLowerCase();
+        let appId = (app && app.get_id() ? app.get_id() : '')
+        .replace(/\.desktop$/, '').toLowerCase();
+
+        let reply = Gio.DBus.session.call_sync(
+            'org.freedesktop.DBus', '/org/freedesktop/DBus',
+            'org.freedesktop.DBus', 'ListNames',
+            null, null, Gio.DBusCallFlags.NONE, 500, null);
+        let [names] = reply.recursiveUnpack();
+
+        for (let busName of names.filter(n => n.startsWith('org.mpris.MediaPlayer2.'))) {
+            let mprisPid = 0;
+            try {
+                let p = Gio.DBus.session.call_sync(
+                    'org.freedesktop.DBus', '/org/freedesktop/DBus',
+                    'org.freedesktop.DBus', 'GetConnectionUnixProcessID',
+                    new GLib.Variant('(s)', [busName]),
+                        null, Gio.DBusCallFlags.NONE, 500, null);
+                mprisPid = p.recursiveUnpack()[0];
+            } catch (e) {}
+
+            let isMatch =
+            (winPid > 0 && mprisPid > 0 && isRelatedProcess(winPid, mprisPid)) ||
+            (wmClass && isBrowserMatch(wmClass, busName));
+
+            if (!isMatch && appId) {
+                let entry = mprisGet(busName, 'org.mpris.MediaPlayer2', 'DesktopEntry');
+                isMatch = !!entry && String(entry).toLowerCase() === appId;
+            }
+            if (!isMatch || !hasActiveMedia(busName)) continue;
+
+            // Navegador: só a janela cujo título contém o da mídia em reprodução
+            let isBrowser = BROWSER_KEYS.some(k =>
+            wmClass.includes(k) || busName.toLowerCase().includes(k));
+            if (isBrowser && !titleMatchesWindow(getMprisTitle(busName), winTitle))
+                continue;
+
+            return busName;
+        }
+    } catch (e) {
+        global.logError(`${UUID}: ${e}`);
+    }
+    return null;
+}
 
 function isPointerOverActor(actor) {
     if (!actor || !actor.mapped || !actor.get_stage || !actor.get_stage()) {
@@ -26,6 +104,135 @@ function isPointerOverActor(actor) {
 function isActorOrChild(parent, target) {
     if (!parent || !target) return false;
     return parent === target || (parent.contains && parent.contains(target));
+}
+
+function getParentPid(pid) {
+    if (!pid || pid <= 0) return 0;
+    try {
+        let [ok, contents] = GLib.file_get_contents(`/proc/${pid}/stat`);
+        if (ok) {
+            let str = (contents instanceof Uint8Array) ?
+            imports.byteArray.toString(contents) : contents.toString();
+            let lastParen = str.lastIndexOf(')');
+            if (lastParen !== -1) {
+                let parts = str.substring(lastParen + 2).trim().split(/\s+/);
+                return parseInt(parts[1], 10);
+            }
+        }
+    } catch (e) {}
+    return 0;
+}
+
+function isRelatedProcess(winPid, mprisPid) {
+    if (winPid === mprisPid) return true;
+    let curr = mprisPid;
+    let depth = 0;
+    while (curr > 1 && depth < 5) {
+        curr = getParentPid(curr);
+        if (curr === winPid) return true;
+        depth++;
+    }
+    return false;
+}
+
+function isBrowserMatch(wmClass, busName) {
+    let bus = busName.toLowerCase();
+    let cls = wmClass.toLowerCase();
+
+    let chromiumFamily = ['chrome', 'chromium', 'brave', 'vivaldi', 'edge', 'opera'];
+    let firefoxFamily = ['firefox', 'floorp', 'librewolf', 'zen', 'waterfox'];
+
+    let isClsChromium = chromiumFamily.some(k => cls.includes(k));
+    let isBusChromium = chromiumFamily.some(k => bus.includes(k));
+    if (isClsChromium && isBusChromium) return true;
+
+    let isClsFirefox = firefoxFamily.some(k => cls.includes(k));
+    let isBusFirefox = firefoxFamily.some(k => bus.includes(k));
+    if (isClsFirefox && isBusFirefox) return true;
+
+    let cleanCls = cls.replace(/^(google-|microsoft-)/, '').replace(/-(browser|stable|bin)$/, '');
+    if (cleanCls && cleanCls.length > 2 && bus.includes(cleanCls)) return true;
+
+    return false;
+}
+
+function hasActiveMedia(busName) {
+    if (!busName) return false;
+    try {
+        let statusReply = Gio.DBus.session.call_sync(
+            busName,
+            '/org/mpris/MediaPlayer2',
+            'org.freedesktop.DBus.Properties',
+            'Get',
+            new GLib.Variant('(ss)', ['org.mpris.MediaPlayer2.Player', 'PlaybackStatus']),
+                null,
+                Gio.DBusCallFlags.NONE,
+                500,
+                null
+        );
+        let [statusVariant] = statusReply.recursiveUnpack();
+        let status = (typeof statusVariant === 'string') ?
+        statusVariant : (statusVariant && statusVariant.deepUnpack ? statusVariant.deepUnpack() : '');
+
+        if (!status || status === 'Stopped') return false;
+
+        let metaReply = Gio.DBus.session.call_sync(
+            busName,
+            '/org/mpris/MediaPlayer2',
+            'org.freedesktop.DBus.Properties',
+            'Get',
+            new GLib.Variant('(ss)', ['org.mpris.MediaPlayer2.Player', 'Metadata']),
+                null,
+                Gio.DBusCallFlags.NONE,
+                500,
+                null
+        );
+        let [metaVariant] = metaReply.recursiveUnpack();
+        let meta = (metaVariant && metaVariant.deepUnpack) ? metaVariant.deepUnpack() : metaVariant;
+
+        if (!meta || Object.keys(meta).length === 0) return false;
+
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+function getMprisPlaybackStatus(busName) {
+    try {
+        let reply = Gio.DBus.session.call_sync(
+            busName,
+            '/org/mpris/MediaPlayer2',
+            'org.freedesktop.DBus.Properties',
+            'Get',
+            new GLib.Variant('(ss)', ['org.mpris.MediaPlayer2.Player', 'PlaybackStatus']),
+                null,
+                Gio.DBusCallFlags.NONE,
+                500,
+                null
+        );
+        let [variant] = reply.recursiveUnpack();
+        let status = (typeof variant === 'string') ? variant : (variant && variant.deepUnpack ? variant.deepUnpack() : 'Playing');
+        return status;
+    } catch (e) {
+        return 'Playing';
+    }
+}
+
+function callMprisMethod(busName, method) {
+    if (!busName) return;
+    Gio.DBus.session.call(
+        busName,
+        '/org/mpris/MediaPlayer2',
+        'org.mpris.MediaPlayer2.Player',
+        method,
+        null,
+        null,
+        Gio.DBusCallFlags.NONE,
+        -1,
+        null,
+        null
+    );
 }
 
 class AppContextMenu extends PopupMenu.PopupMenu {
@@ -287,7 +494,113 @@ class WindowPreviewItem {
 
         this._mainBox.add_actor(previewContainer);
 
-        let normalStyle = 'padding: 4px; border-radius: 6px; border: 1px solid transparent; margin: 2px;';
+        let mprisBusName = getMprisBusNameForWindow(this.metaWindow, this.app);
+        if (mprisBusName) {
+            let mediaBox = new St.BoxLayout({
+                style_class: 'window-preview-media-controls',
+                vertical: false,
+                x_align: St.Align.MIDDLE,
+                y_align: St.Align.MIDDLE,
+                style: 'padding-top: 6px; spacing: 4px;'
+            });
+
+            let btnStyle = 'padding: 4px 10px; border-radius: 4px; background-color: rgba(255, 255, 255, 0.08);';
+            let btnHoverStyle = 'padding: 4px 10px; border-radius: 4px; background-color: rgba(255, 255, 255, 0.22);';
+
+            let prevBtn = new St.Button({
+                reactive: true,
+                can_focus: true,
+                style: btnStyle,
+                child: new St.Icon({
+                    icon_name: 'media-skip-backward-symbolic',
+                    icon_size: 14
+                })
+            });
+
+            let playbackStatus = getMprisPlaybackStatus(mprisBusName);
+            let initialIcon = (playbackStatus === 'Playing') ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic';
+
+            let playPauseBtn = new St.Button({
+                reactive: true,
+                can_focus: true,
+                style: btnStyle,
+                child: new St.Icon({
+                    icon_name: initialIcon,
+                    icon_size: 14
+                })
+            });
+
+            let nextBtn = new St.Button({
+                reactive: true,
+                can_focus: true,
+                style: btnStyle,
+                child: new St.Icon({
+                    icon_name: 'media-skip-forward-symbolic',
+                    icon_size: 14
+                })
+            });
+
+            [prevBtn, playPauseBtn, nextBtn].forEach(btn => {
+                btn.connect('enter-event', () => {
+                    btn.set_style(btnHoverStyle);
+                    if (this.applet._activePreviewButton) {
+                        this.applet._activePreviewButton._removeCloseTimeout();
+                    }
+                    return Clutter.EVENT_STOP;
+                });
+                btn.connect('leave-event', () => {
+                    btn.set_style(btnStyle);
+                    return Clutter.EVENT_STOP;
+                });
+            });
+
+            prevBtn.connect('button-press-event', (actor, event) => {
+                if (event.get_button() === 1) {
+                    callMprisMethod(mprisBusName, 'Previous');
+                    return Clutter.EVENT_STOP;
+                }
+                return Clutter.EVENT_STOP;
+            });
+
+            playPauseBtn.connect('button-press-event', (actor, event) => {
+                if (event.get_button() === 1) {
+                    callMprisMethod(mprisBusName, 'PlayPause');
+                    Mainloop.timeout_add(100, () => {
+                        let status = getMprisPlaybackStatus(mprisBusName);
+                        let iconActor = playPauseBtn.get_child();
+                        if (iconActor) {
+                            iconActor.icon_name = (status === 'Playing') ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic';
+                        }
+                        return false;
+                    });
+                    return Clutter.EVENT_STOP;
+                }
+                return Clutter.EVENT_STOP;
+            });
+
+            nextBtn.connect('button-press-event', (actor, event) => {
+                if (event.get_button() === 1) {
+                    callMprisMethod(mprisBusName, 'Next');
+                    return Clutter.EVENT_STOP;
+                }
+                return Clutter.EVENT_STOP;
+            });
+
+            mediaBox.add_actor(prevBtn);
+            mediaBox.add_actor(playPauseBtn);
+            mediaBox.add_actor(nextBtn);
+
+            let mediaWrapper = new St.Bin({
+                width: TARGET_WIDTH,
+                x_align: St.Align.MIDDLE,
+                y_align: St.Align.MIDDLE
+            });
+            mediaWrapper.set_child(mediaBox);
+
+            this._mainBox.add_actor(mediaWrapper);
+        }
+
+        let normalStyle = 'padding: 4px; border-radius: 6px; border: 1px solid transparent; background-color: transparent; margin: 2px;';
         let activeStyle = 'padding: 4px; border-radius: 6px; border: 1px solid transparent; background-color: rgba(255, 255, 255, 0.12); margin: 2px;';
 
         if (this.metaWindow.appears_focused) {
@@ -429,9 +742,7 @@ class WindowPreviewMenu extends PopupMenu.PopupMenu {
         this._signals.connect(this.actor, 'button-release-event', () => Clutter.EVENT_STOP);
     }
 
-    hasMouseFocus() {
-        return this._contentBox ? isPointerOverActor(this._contentBox) : false;
-    }
+    hasMouseFocus() { return this._contentBox ? isPointerOverActor(this._contentBox) : false; }
 
     _buildContent() {
         this._contentBox = new St.BoxLayout({
@@ -483,10 +794,10 @@ class AppButton {
 
         this._badge = new St.Label({
             text: windows.length.toString(),
-            style_class: 'window-list-item-badge',
-            style: 'background-color: #35a2ff; color: #ffffff; border-radius: 9px; padding: 1px 4px; font-size: 9px; font-weight: bold;',
-            x_align: St.Align.MIDDLE,
-            y_align: St.Align.MIDDLE
+                                   style_class: 'window-list-item-badge',
+                                   style: 'background-color: #35a2ff; color: #ffffff; border-radius: 9px; padding: 1px 4px; font-size: 9px; font-weight: bold;',
+                                   x_align: St.Align.MIDDLE,
+                                   y_align: St.Align.MIDDLE
         });
 
         this._badge.set_position(14, 0);
