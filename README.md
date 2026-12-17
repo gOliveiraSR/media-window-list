@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="files/icon.png" alt="Ícone do Multimedia Window List" width="96" />
+  <img src="files/media-window-list@gOliveiraSR/icon.png" alt="Ícone do Multimedia Window List" width="96" />
 </p>
 
 <h1 align="center">Multimedia Window List</h1>
