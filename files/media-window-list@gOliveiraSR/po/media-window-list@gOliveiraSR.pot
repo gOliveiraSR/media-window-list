@@ -1,0 +1,103 @@
+# GROUPED MEDIA WINDOW LIST
+# This file is put in the public domain.
+# gOliveiraSR, 2016
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: media-window-list@gOliveiraSR 0.1.0\n"
+"Report-Msgid-Bugs-To: https://github.com/linuxmint/cinnamon-spices-applets/"
+"issues\n"
+"POT-Creation-Date: 2026-11-06 15:59-0300\n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. metadata.json->name
+msgid "Grouped Media Window List"
+msgstr ""
+
+#. metadata.json->description
+msgid ""
+"A custom made window list with app grouping and multimedia controls in "
+"thumbnails"
+msgstr ""
+
+#. settings-schema.json->previewPage->title
+msgid "Previews & Effects"
+msgstr ""
+
+#. settings-schema.json->timingSection->title
+msgid "Response Timing (Delays in ms)"
+msgstr ""
+
+#. settings-schema.json->dimSection->title
+msgid "Window Dimming on Preview Hover"
+msgstr ""
+
+#. settings-schema.json->mediaSection->title
+msgid "Media Controls"
+msgstr ""
+
+#. settings-schema.json->hover-delay->units
+#. settings-schema.json->close-delay->units
+msgid "ms"
+msgstr ""
+
+#. settings-schema.json->hover-delay->description
+msgid "Hover delay to open window preview"
+msgstr ""
+
+#. settings-schema.json->hover-delay->tooltip
+msgid "Wait time before window preview thumbnails are shown."
+msgstr ""
+
+#. settings-schema.json->close-delay->description
+msgid "Delay to close preview when mouse leaves"
+msgstr ""
+
+#. settings-schema.json->close-delay->tooltip
+msgid ""
+"Time the preview menu remains open after the pointer leaves the item or menu."
+msgstr ""
+
+#. settings-schema.json->enable-dimming->description
+msgid "Dim unhovered background windows when hovering a preview"
+msgstr ""
+
+#. settings-schema.json->enable-dimming->tooltip
+msgid "When disabled, window opacities remain unchanged."
+msgstr ""
+
+#. settings-schema.json->dim-opacity->description
+msgid "Background windows opacity"
+msgstr ""
+
+#. settings-schema.json->dim-opacity->tooltip
+msgid ""
+"Transparency applied to secondary background windows (0 = Invisible, 255 = "
+"Opaque)."
+msgstr ""
+
+#. settings-schema.json->active-window-opacity->description
+msgid "Hovered window opacity"
+msgstr ""
+
+#. settings-schema.json->active-window-opacity->tooltip
+msgid ""
+"Opacity level for the active target window corresponding to the preview."
+msgstr ""
+
+#. settings-schema.json->show-media-controls->description
+msgid "Show media controls (previous / play-pause / next) in preview"
+msgstr ""
+
+#. settings-schema.json->show-media-controls->tooltip
+msgid ""
+"Displays playback control buttons when the active window is playing MPRIS "
+"media."
+msgstr ""
