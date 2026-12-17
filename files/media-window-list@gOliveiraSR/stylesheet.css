@@ -1,9 +1,109 @@
-.window-preview-header {
-    padding: 2px 4px;
-    spacing: 6px;
+.mwl-box {
+    spacing: 0px;
+    padding: 0px;
+    margin: 0px;
 }
 
-.window-preview-title {
-    font-size: 9pt;
-    font-weight: regular;
+.mwl-item,
+.mwl-item:hover,
+.mwl-item:active,
+.mwl-item:focus {
+    padding: 0px;
+    margin: 1px 2px;
+    border: 0px solid transparent;
+    border-bottom: 2px solid transparent;
+    border-radius: 4px;
+}
+
+.mwl-item {
+    background-color: transparent;
+}
+
+.mwl-item.mwl-open {
+    background-color: rgba(255, 255, 255, 0.06);
+    border-bottom-color: rgba(53, 162, 255, 0.65);
+}
+
+.mwl-item:hover,
+.mwl-item.mwl-highlighted {
+    background-color: rgba(255, 255, 255, 0.20);
+}
+
+.mwl-item.mwl-open:hover,
+.mwl-item.mwl-open.mwl-highlighted {
+    border-bottom-color: #35a2ff;
+}
+
+.mwl-badge {
+    background-color: #35a2ff;
+    color: #ffffff;
+    border-radius: 9px;
+    padding: 1px 4px;
+    font-size: 9px;
+    font-weight: normal;
+}
+
+.mwl-drag-actor {
+    padding: 3px;
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.20);
+}
+
+.applet-box.applet-box-clean,
+.applet-box.applet-box-clean:hover,
+.applet-box.applet-box-clean:active,
+.applet-box.applet-box-clean:focus {
+    background-color: transparent;
+    border-style: solid;
+    border-width: 0px 0px 2px 0px;
+    border-color: transparent;
+    margin: 1px 2px;
+    padding: 0px;
+    border-radius: 4px;
+}
+
+.window-preview-menu {
+    margin: 0px;
+    padding: 0px;
+}
+
+.window-preview-item {
+    padding: 4px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background-color: transparent;
+    margin: 2px;
+}
+
+.window-preview-item.focused {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.window-preview-close-button {
+    padding: 2px;
+    border-radius: 50%;
+    background-color: transparent;
+    color: inherit;
+}
+
+.window-preview-close-button:hover {
+    background-color: #e53935;
+    color: #ffffff;
+}
+
+.window-preview-media-controls {
+    padding-top: 6px;
+    spacing: 4px;
+}
+
+.window-preview-media-button {
+    padding: 4px 10px;
+    border-radius: 4px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.window-preview-media-button:hover,
+.window-preview-media-button:active,
+.window-preview-media-button:focus {
+    background-color: rgba(255, 255, 255, 0.22);
 }

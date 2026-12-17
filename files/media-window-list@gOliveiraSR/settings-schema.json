@@ -1,0 +1,83 @@
+{
+  "layout": {
+    "type": "layout",
+    "pages": ["previewPage"],
+    "previewPage": {
+      "type": "page",
+      "title": "Previews & Effects",
+      "sections": ["timingSection", "dimSection", "mediaSection"]
+    },
+    "timingSection": {
+      "type": "section",
+      "title": "Response Timing (Delays in ms)",
+      "keys": ["hover-delay", "close-delay"]
+    },
+    "dimSection": {
+      "type": "section",
+      "title": "Window Dimming on Preview Hover",
+      "keys": ["enable-dimming", "dim-opacity", "active-window-opacity"]
+    },
+    "mediaSection": {
+      "type": "section",
+      "title": "Media Controls",
+      "keys": ["show-media-controls"]
+    }
+  },
+
+  "hover-delay": {
+    "type": "spinbutton",
+    "default": 200,
+    "min": 50,
+    "max": 1000,
+    "step": 50,
+    "units": "ms",
+    "description": "Hover delay to open window preview",
+    "tooltip": "Wait time before window preview thumbnails are shown."
+  },
+  "close-delay": {
+    "type": "spinbutton",
+    "default": 150,
+    "min": 50,
+    "max": 1000,
+    "step": 50,
+    "units": "ms",
+    "description": "Delay to close preview when mouse leaves",
+    "tooltip": "Time the preview menu remains open after the pointer leaves the item or menu."
+  },
+  "enable-dimming": {
+    "type": "switch",
+    "default": true,
+    "description": "Dim unhovered background windows when hovering a preview",
+    "tooltip": "When disabled, window opacities remain unchanged."
+  },
+  "dim-opacity": {
+    "type": "spinbutton",
+    "default": 60,
+    "min": 0,
+    "max": 255,
+    "step": 5,
+    "dependency": "enable-dimming",
+    "description": "Background windows opacity",
+    "tooltip": "Transparency applied to secondary background windows (0 = Invisible, 255 = Opaque)."
+  },
+  "active-window-opacity": {
+    "type": "spinbutton",
+    "default": 200,
+    "min": 100,
+    "max": 255,
+    "step": 5,
+    "dependency": "enable-dimming",
+    "description": "Hovered window opacity",
+    "tooltip": "Opacity level for the active target window corresponding to the preview."
+  },
+  "show-media-controls": {
+    "type": "switch",
+    "default": true,
+    "description": "Show media controls (previous / play-pause / next) in preview",
+    "tooltip": "Displays playback control buttons when the active window is playing MPRIS media."
+  },
+  "custom-order": {
+    "type": "generic",
+    "default": []
+  }
+}

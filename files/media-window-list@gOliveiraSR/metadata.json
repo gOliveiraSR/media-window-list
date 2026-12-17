@@ -1,5 +1,8 @@
 {
     "uuid": "media-window-list@gOliveiraSR",
     "name": "Media Control Preview",
-    "description": "An applet that put media buttons on window preview."
+    "description": "A custom made window list with app grouping and multimedia controls in thumbnails",
+    "version": "0.1.0",
+    "icon": "icon",
+    "author": "gOliveiraSR"
 }
